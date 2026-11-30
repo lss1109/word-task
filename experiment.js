@@ -3,7 +3,7 @@
 // 도구: jsPsych 8 (화면 제시·반응 기록) + DataPipe (자료를 연구자의 비공개 Google Drive 폴더에 저장)
 // ---------------------------------------------------------------------
 // 흐름
-//  1. 설명문·동의 → 2. 만 19세 확인 → 3. 1차 과제 안내
+//  1. 설명문·동의 → 2. 만 19세 확인 → 2-1. 한국어 모국어 확인 → 3. 1차 과제 안내
 //  4. 1차 단어 제시 20개 = 완충 2 + 본 단어 16 + 완충 2 (+ 0.5초 / 단어 3초 / 쉬는 시간 0.5초)
 //  5. 간격 과제(일상 습관 설문 6문항, 약 1~2분) → 6. 2차 과제 안내
 //  7. 2차 재인 검사 34개 = 본 단어 16 + 유사 미끼 12 + 새 단어 6 (+ 0.5초 / 단어 3초 / 쉬는 시간 0.5초)
@@ -307,6 +307,7 @@ const CONSENT_HTML = `
   <p><b>연구 제목:</b> 단어 판단과 일상 습관에 관한 실험</p>
   <p>이 실험은 서울대학교 '실험심리학 입문 및 실험' 수업의 기말 개인 과제를 위해 진행됩니다.
      <b>수업 과제이므로 생명윤리위원회(IRB) 심의를 받지 않았습니다.</b></p>
+  <p><b>참여 대상:</b> 한국어를 모국어로 사용하는 만 19세 이상인 분</p>
   <h3>절차와 소요 시간</h3>
   <p>화면에 나타나는 성격 형용사에 대해 '예/아니오'로 답하는 단어 과제 두 가지와,
      수면·스마트폰 사용 같은 일상 습관에 관한 짧은 설문으로 이루어져 있습니다.
@@ -319,7 +320,7 @@ const CONSENT_HTML = `
   <h3>위험과 이익</h3>
   <p>일상생활 수준을 넘는 위험은 없습니다.</p>
   <p>실험을 마치면 화면에 <b>참여 확인 코드</b>가 나옵니다. 실험 참여 이후 이 코드를
-     연구자 이메일(${CONFIG.CONTACT})로 남겨 주시면, <b>추첨을 통해 5분께 5천 원 상당의 사례</b>를
+     연구자 이메일(${CONFIG.CONTACT})로 남겨 주시면, <b>추첨을 통해 10분께 5천 원 상당의 사례</b>를
      드리겠습니다. 참여 확인 코드는 응답 자료와 함께 저장되지 않으므로, 이메일을 보내셔도
      응답 내용과 연결되지 않습니다. 보내 주신 이메일 주소는 추첨과 사례 지급에만 쓰고,
      지급이 끝나면 삭제합니다.</p>
@@ -331,6 +332,12 @@ const CONSENT_HTML = `
   <h3>연락처</h3>
   <p>궁금한 점은 연구자에게 연락해 주세요: ${CONFIG.CONTACT}</p>
   <p class="emph">위 내용을 읽고 이해했으며, 실험 참여에 동의하십니까?</p>
+</div>`;
+
+const LANGUAGE_HTML = `
+<div class="text-page">
+  <p class="emph">이 실험은 한국어 단어를 사용하므로,<br>한국어를 모국어로 사용하는 분만 참여할 수 있습니다.</p>
+  <p class="emph">한국어가 모국어이십니까?</p>
 </div>`;
 
 const AGE_HTML = `
@@ -410,13 +417,17 @@ function textPage(html, choices, data) {
     stimulus: html,
     choices: choices,
     button_html: (choice) => `<button class="page-btn">${choice}</button>`,
+    // 버튼을 한 줄에 하나씩 세로로 쌓음(휴대폰 화면 밖으로 버튼이 밀려나지 않게)
+    button_layout: "grid",
+    grid_rows: null,
+    grid_columns: 1,
     data: data || { task: "instruction" },
   };
 }
 
 // ------------------------------ 저장 ---------------------------------
 // 저장할 행: 동의/연령/1차/간격 설문/2차/사후 설문/재동의 (+표시·빈 화면·안내는 제외)
-const SAVE_TASKS = ["consent", "age", "encoding", "interval_survey", "test",
+const SAVE_TASKS = ["consent", "age", "language", "encoding", "interval_survey", "test",
                     "post_survey", "reuse_consent"];
 
 function getCsv() {
@@ -545,7 +556,22 @@ async function main() {
           '<div class="text-page"><p class="emph">이 실험은 만 19세 이상만 참여할 수 있습니다.</p>' +
           "<p>아무 자료도 저장되지 않았습니다. 관심 가져 주셔서 감사합니다.</p></div>"
         );
+      }
+    },
+  });
+
+  // 2-1. 한국어 모국어 확인 (아니면 바로 종료, 자료 저장 안 됨)
+  timeline.push({
+    ...textPage(LANGUAGE_HTML, ["예, 한국어가 모국어입니다", "아니요"], { task: "language" }),
+    on_finish: (data) => {
+      data.response_label = data.response === 0 ? "한국어 모국어" : "한국어 모국어 아님";
+      if (data.response !== 0) {
+        jsPsych.abortExperiment(
+          '<div class="text-page"><p class="emph">이 실험은 한국어를 모국어로 사용하는 분만 ' +
+          "참여할 수 있습니다.</p><p>아무 자료도 저장되지 않았습니다. 관심 가져 주셔서 감사합니다.</p></div>"
+        );
       } else {
+        // 두 확인을 모두 통과한 뒤부터 창을 닫으려 하면 경고
         window.addEventListener("beforeunload", warnBeforeLeave);
       }
     },
@@ -691,7 +717,7 @@ async function main() {
         `<div class="code" id="completion-code">${code}</div>` +
         '<button class="page-btn" id="copy-btn">코드 복사</button>' +
         `<a class="page-btn mail-btn" href="${mailto}">이메일로 보내기</a></div>` +
-        `<p>위 코드를 <b>${CONFIG.CONTACT}</b>로 보내 주시면 사례 추첨(5분, 5천 원 상당)에 참여됩니다. ` +
+        `<p>위 코드를 <b>${CONFIG.CONTACT}</b>로 보내 주시면 사례 추첨(10분, 5천 원 상당)에 참여됩니다. ` +
         "코드는 응답 자료와 연결되지 않습니다. 화면을 캡처해 두셔도 됩니다.</p>" +
         "<p>이제 창을 닫으셔도 됩니다.</p></div>";
     },

@@ -121,7 +121,8 @@ html, body {
   font-size: 17px;
   padding: 14px 20px;
   margin: 6px;
-  min-width: 200px;
+  width: 80vw;
+  max-width: 320px;
   border: 0;
   border-radius: 10px;
   background: #2b6cb0;
@@ -153,7 +154,16 @@ html, body {
   -webkit-user-select: text;   /* 코드는 길게 눌러 복사할 수 있게 */
   user-select: text;
 }
-.mail-btn { display: inline-block; text-decoration: none; }
+/* 코드 상자 안의 두 버튼(button과 a 링크)을 같은 크기로, 상자 밖으로 넘치지 않게 */
+.code-box .page-btn {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 280px;
+  margin: 8px auto;
+  text-align: center;
+}
+.mail-btn { text-decoration: none; }
 
 /* 테스트 모드 표시 */
 #test-banner {
