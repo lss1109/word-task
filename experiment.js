@@ -4,10 +4,11 @@
 // ---------------------------------------------------------------------
 // 흐름
 //  1. 설명문·동의 → 2. 만 19세 확인 → 2-1. 한국어 모국어 확인 → 3. 1차 과제 안내
-//  4. 1차 단어 제시 20개 = 완충 2 + 본 단어 16 + 완충 2 (+ 0.5초 / 단어 3초 / 쉬는 시간 0.5초)
+//  4. 1차 단어 제시 20개 = 완충 2 + 본 단어 16 + 완충 2 (+ 0.5초 / 단어 4초 / 쉬는 시간 0.5초)
 //  5. 간격 과제(일상 습관 설문 6문항, 약 1~2분) → 6. 2차 과제 안내
-//  7. 2차 재인 검사 34개 = 본 단어 16 + 유사 미끼 12 + 새 단어 6 (+ 0.5초 / 단어 3초 / 쉬는 시간 0.5초)
-//  ※ 단어 화면에는 남은 시간을 보여 주는 막대와 숫자(3→2→1)가 두 조건에 똑같이 나옴
+//  7. 2차 재인 검사 34개 = 본 단어 16 + 유사 미끼 12 + 새 단어 6 (+ 0.5초 / 단어 4초 / 쉬는 시간 0.5초)
+//  ※ 단어 화면에는 남은 시간을 보여 주는 막대와 숫자(4→3→2→1)가 두 조건에 똑같이 나옴
+//  ※ 4초 안에는 답을 바꿀 수 있고, 마지막으로 누른 답이 기록됨
 //  8. 사후 질문 → 9. 디브리핑 → 10. 자료 사용 재동의 → 11. 저장(동의한 경우만)
 // =====================================================================
 
@@ -26,7 +27,7 @@ const CONFIG = {
 
   // 제시 시간(밀리초) — 두 조건에 똑같이 적용됩니다.
   FIX_MS: 500,     // + 표시
-  WORD_MS: 3000,   // 단어 + 질문 + 응답 버튼 (남은 시간 표시 포함)
+  WORD_MS: 4000,   // 단어 + 질문 + 응답 버튼 (남은 시간 표시 포함)
   ISI_MS: 500,     // 단어 사이 쉬는 시간(빈 화면)
 
   LURES_PER_VALENCE: 3,    // 목록(조건)마다 미끼를 긍정 3 + 부정 3개 선택 → 조건당 6개, 총 12개
@@ -218,15 +219,7 @@ function blankTrial() {
   };
 }
 
-// 누른 버튼을 색으로 표시 (응답이 기록되었음을 알 수 있게).
-// 플러그인이 응답 후 모든 버튼을 비활성화하므로 두 번 누를 수 없음.
-function highlightChosenButton() {
-  document
-    .querySelectorAll("#jspsych-html-button-response-btngroup button")
-    .forEach((btn) => btn.addEventListener("click", () => btn.classList.add("chosen")));
-}
-
-// 남은 시간 표시: 줄어드는 막대 + 숫자(3→2→1).
+// 남은 시간 표시: 줄어드는 막대 + 숫자(4→3→2→1).
 // 숫자는 jsPsych 타이머로 바꾸므로 화면이 끝나면 자동으로 정리됨.
 const TIMER_HTML =
   '<div class="timer"><div class="timer-track"><div class="timer-bar"></div></div>' +
@@ -243,27 +236,55 @@ function startCountdown() {
   }
 }
 
-// 단어 + 질문 + 예/아니오 버튼 (3초 고정).
-// 응답해도 3초가 다 지날 때까지 화면이 유지되어 모든 단어의 제시 시간이 같음.
+// 단어 + 질문 + 예/아니오 버튼 (4초 고정).
+// - 응답해도 4초가 다 지날 때까지 화면이 유지되어 모든 단어의 제시 시간이 같음.
+// - 4초 안에는 답을 바꿀 수 있음: 다른 버튼을 누르면 선택이 바뀌고, '마지막으로 누른 답'이 기록됨.
+// - 버튼을 직접 처리하기 위해 키보드 플러그인(키 입력 없음)에 버튼을 그려 넣고 클릭을 직접 기록함.
 function wordTrial(item, question, task) {
+  // 이 단어 화면 하나의 응답 기록 (화면마다 새로 만들어짐)
+  const state = { onset: null, clicks: [] }; // clicks: [{choice: 0/1, rt: ms}, ...]
   return {
-    type: jsPsychHtmlButtonResponse,
+    type: jsPsychHtmlKeyboardResponse,
     stimulus:
       TIMER_HTML +
       `<div class="question">${question}</div>` +
-      `<div class="word">${item.word}</div>`,
-    choices: ["예", "아니오"],
-    button_html: (choice) => `<button class="resp-btn">${choice}</button>`,
+      `<div class="word">${item.word}</div>` +
+      '<div class="resp-group">' +
+      '<button class="resp-btn" data-choice="0">예</button>' +
+      '<button class="resp-btn" data-choice="1">아니오</button>' +
+      "</div>",
+    choices: "NO_KEYS",
     trial_duration: CONFIG.WORD_MS,
-    response_ends_trial: false,
     data: { ...item, task: task, question: question },
-    on_load: () => { highlightChosenButton(); startCountdown(); },
+    on_load: () => {
+      state.onset = performance.now(); // 단어가 화면에 나타난 시점
+      const buttons = document.querySelectorAll(".resp-btn");
+      buttons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const choice = Number(btn.dataset.choice);
+          const last = state.clicks[state.clicks.length - 1];
+          if (last && last.choice === choice) return; // 같은 답을 다시 누르면 무시
+          state.clicks.push({ choice: choice, rt: Math.round(performance.now() - state.onset) });
+          // 지금 선택된 버튼만 파랗게 표시
+          buttons.forEach((b) => b.classList.toggle("chosen", b === btn));
+        });
+      });
+      startCountdown();
+    },
     on_finish: (data) => {
-      // response: 0 = 예, 1 = 아니오, null = 3초 안에 응답 없음
+      const first = state.clicks[0];
+      const final = state.clicks[state.clicks.length - 1];
+      // response: 마지막으로 고른 답 (0 = 예, 1 = 아니오, null = 4초 안에 응답 없음)
+      data.response = final ? final.choice : null;
+      // rt: 단어가 나타난 순간부터 '마지막으로 고른 답'을 누를 때까지의 시간(ms)
+      data.rt = final ? final.rt : null;
+      // 처음 고른 답과 그 시간, 답을 바꾼 횟수(참고용)
+      data.first_response = first ? (first.choice === 0 ? "예" : "아니오") : "";
+      data.first_rt = first ? first.rt : null;
+      data.n_changes = Math.max(0, state.clicks.length - 1);
       data.response_label =
         data.response === 0 ? "예" : data.response === 1 ? "아니오" : "무응답";
       data.timed_out = data.response === null;
-      // rt: 단어가 나타난 순간부터 버튼을 누를 때까지의 시간(ms)
       if (task === "test") {
         data.test_outcome = judgeTest(data.word_type, data.response);
         data.retention_ms = retentionMs;
@@ -311,7 +332,7 @@ const CONSENT_HTML = `
   <h3>절차와 소요 시간</h3>
   <p>화면에 나타나는 성격 형용사에 대해 '예/아니오'로 답하는 단어 과제 두 가지와,
      수면·스마트폰 사용 같은 일상 습관에 관한 짧은 설문으로 이루어져 있습니다.
-     <b>약 10분</b>이 걸립니다. 휴대폰 화면의 버튼을 눌러 응답하며,
+     단어 과제에서는 <b>단어마다 4초 안에</b> 답해야 합니다. <b>약 10분</b>이 걸립니다. 휴대폰 화면의 버튼을 눌러 응답하며,
      조용한 곳에서 알림을 끄고 참여해 주세요.</p>
   <h3>자발적 참여와 중단할 권리</h3>
   <p>참여는 전적으로 자유 의사에 따릅니다. 참여하지 않거나 중간에 그만두어도
@@ -349,6 +370,10 @@ const AGE_HTML = `
 const ENCODING_INSTR_HTML = `
 <div class="text-page">
   <h2>첫 번째 단어 과제</h2>
+  <div class="notice">
+    ⏱ 단어마다 <b>4초 안에</b> 예/아니오를 눌러 주세요.<br>
+    4초 안에는 답을 바꿀 수 있고, <b>마지막으로 누른 답</b>이 기록됩니다.
+  </div>
   <p>화면 가운데에 <b>+</b> 표시가 잠깐 나온 뒤, 성격을 나타내는 단어가 하나씩 나타납니다.</p>
   <p>단어 위에는 아래 두 질문 중 하나가 나옵니다. 단어마다 질문이 바뀌니,
      <b>질문을 잘 읽고</b> 예/아니오 버튼을 눌러 주세요.</p>
@@ -356,9 +381,10 @@ const ENCODING_INSTR_HTML = `
     <li>${QUESTIONS.self}</li>
     <li>${QUESTIONS.semantic}</li>
   </ul>
-  <p><b>응답은 단어가 나타난 뒤 3초 안에</b> 해 주세요. 3초가 지나면 자동으로 넘어갑니다.
+  <p><b>응답은 단어가 나타난 뒤 4초 안에</b> 해 주세요. 4초가 지나면 자동으로 넘어갑니다.
      화면 위쪽의 막대와 숫자가 남은 시간을 보여 줍니다.
-     버튼을 누른 뒤에도 3초가 끝날 때까지 단어가 화면에 남아 있으며,
+     4초 안에는 다른 버튼을 눌러 <b>답을 바꿀 수 있으며</b>, 마지막으로 누른 답이 기록됩니다.
+     버튼을 누른 뒤에도 4초가 끝날 때까지 단어가 화면에 남아 있으며,
      단어 사이에는 짧은 쉬는 시간이 있습니다.</p>
   <p>정답은 없으니 떠오르는 대로 빠르게 답해 주세요.
      과제가 시작되면 앞 화면으로 돌아갈 수 없습니다.</p>
@@ -373,11 +399,16 @@ const INTERVAL_INSTR_HTML = `
 const TEST_INSTR_HTML = `
 <div class="text-page">
   <h2>두 번째 단어 과제</h2>
+  <div class="notice">
+    ⏱ 단어마다 <b>4초 안에</b> 예/아니오를 눌러 주세요.<br>
+    4초 안에는 답을 바꿀 수 있고, <b>마지막으로 누른 답</b>이 기록됩니다.
+  </div>
   <p>이번에도 단어가 하나씩 나타납니다. 각 단어가
      <b>첫 번째 단어 과제에서 나왔던 단어인지</b> 판단해 주세요.</p>
   <p>나왔던 단어라면 <b>예</b>, 나오지 않았던 단어라면 <b>아니오</b>를 누릅니다.</p>
-  <p>이번에도 <b>응답은 3초 안에</b> 해 주세요. 막대와 숫자가 남은 시간을 보여 주고,
-     3초가 지나면 자동으로 넘어가며, 단어 사이에는 짧은 쉬는 시간이 있습니다.</p>
+  <p>이번에도 <b>응답은 4초 안에</b> 해 주세요. 막대와 숫자가 남은 시간을 보여 주고,
+     4초 안에는 답을 바꿀 수 있습니다(마지막으로 누른 답이 기록됨).
+     4초가 지나면 자동으로 넘어가며, 단어 사이에는 짧은 쉬는 시간이 있습니다.</p>
 </div>`;
 
 const DEBRIEF_HTML = `

@@ -91,8 +91,10 @@ html, body {
   margin: 24px 0 36px;
 }
 
-/* 예/아니오 버튼: 엄지로 누르기 쉬운 큰 버튼, 위치 고정(예=왼쪽, 아니오=오른쪽) */
-#jspsych-html-button-response-btngroup {
+/* 예/아니오 버튼: 엄지로 누르기 쉬운 큰 버튼, 위치 고정(예=왼쪽, 아니오=오른쪽), 가운데 나란히 배치 */
+.resp-group {
+  display: flex;
+  justify-content: center;
   gap: 16px;
 }
 .resp-btn {
@@ -107,13 +109,24 @@ html, body {
   color: #1a1a1a;
   touch-action: manipulation;   /* 탭 지연·확대 방지 */
 }
-.resp-btn:disabled { opacity: 0.45; }
-.resp-btn.chosen,
-.resp-btn.chosen:disabled {
+/* 지금 선택된 답: 파란색 (다른 버튼을 누르면 선택이 옮겨 감) */
+.resp-btn.chosen {
   opacity: 1;
   background: #2b6cb0;
   border-color: #2b6cb0;
   color: #ffffff;
+}
+
+/* 안내문 위쪽의 '4초 안에 답하기' 안내 상자 */
+.notice {
+  background: #ebf4ff;
+  border: 2px solid #2b6cb0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 8px 0 14px;
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.6;
 }
 
 /* 안내 화면 버튼 */
