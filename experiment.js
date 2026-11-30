@@ -15,7 +15,7 @@
 const CONFIG = {
   // DataPipe에서 실험을 만들면 나오는 실험 ID(영문·숫자 12자 정도)를 넣으세요.
   // 이 값을 바꾸기 전에는 자동으로 '테스트 모드'(자료를 보내지 않음)로 작동합니다.
-  DATAPIPE_ID: "여기에_DataPipe_실험_ID",
+  DATAPIPE_ID: "Yo468KNBqXnq",
 
   // 설명문에 들어갈 연구자 연락처 (식별 정보가 아니라 연구자 본인 연락처)
   CONTACT: "lss1109@snu.ac.kr",
